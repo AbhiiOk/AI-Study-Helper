@@ -1,0 +1,8 @@
+# Do not upload API Keys
+.env
+
+# Python cache folders
+__pycache__/
+
+# Python compiled files
+*.pyc
