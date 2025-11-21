@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Study Helper</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <h1>📘 AI Study Helper</h1>
+
+    <div class="card">
+      <form id="mainForm">
+        <label for="user_text" class="label">Paste your notes or topic here</label>
+        <textarea id="user_text" name="user_text" placeholder="Paste your notes or topic here..." required></textarea>
+
+        <div class="button-row">
+          <button id="generateBtn" type="submit" class="btn primary">Generate Summary & Questions</button>
+          <button id="resetBtn" type="button" class="btn text">Reset</button>
+          <a href="{{ url_for('history') }}" class="btn text" style="text-decoration:none; display:inline-flex; align-items:center; padding:10px 14px;">History</a>
+        </div>
+      </form>
+    </div>
+
+    <div id="summaryCard" class="card hidden">
+      <h2>🧾 Summary</h2>
+      <div id="summaryArea" class="summary-area"></div>
+
+      <div style="margin-top:12px;">
+        <input id="saveTitle" placeholder="Optional title (eg. Chapter 1 summary)" style="width:100%; padding:8px; border-radius:6px; border:1px solid #ddd;">
+        <div class="button-row" style="margin-top:8px;">
+          <button id="saveBtn" class="btn" style="flex:1">Save Response</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="questionsCard" class="card hidden">
+      <div class="questions-header">
+        <h2>❓ Practice Questions</h2>
+        <div class="question-controls">
+          <button id="mcqBtn" class="btn small">MCQ</button>
+          <button id="theoryBtn" class="btn small">Theory</button>
+        </div>
+      </div>
+
+      <pre id="questionsArea" class="questions-area"></pre>
+
+      <div class="button-row">
+        <button id="moreBtn" class="btn">Load More Questions</button>
+        <span id="countLabel" class="muted">Questions: <span id="qCount">0</span></span>
+      </div>
+    </div>
+
+    <div id="loading" class="loading hidden">Loading…</div>
+  </div>
+
+<script>
+  const mainForm = document.getElementById('mainForm');
+  const userText = document.getElementById('user_text');
+  const summaryCard = document.getElementById('summaryCard');
+  const summaryArea = document.getElementById('summaryArea');
+  const questionsCard = document.getElementById('questionsCard');
+  const questionsArea = document.getElementById('questionsArea');
+  const mcqBtn = document.getElementById('mcqBtn');
+  const theoryBtn = document.getElementById('theoryBtn');
+  const moreBtn = document.getElementById('moreBtn');
+  const qCountLabel = document.getElementById('qCount');
+  const resetBtn = document.getElementById('resetBtn');
+  const loading = document.getElementById('loading');
+  const saveBtn = document.getElementById('saveBtn');
+  const saveTitle = document.getElementById('saveTitle');
+
+  let currentQType = 'theory';
+  let currentCount = 0;
+  let lastUserText = '';
+
+  function showLoading(on = true) {
+    if (on) { loading.classList.remove('hidden'); }
+    else { loading.classList.add('hidden'); }
+  }
+
+  mainForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const text = userText.value.trim();
+    if (!text) return alert('Please enter some text.');
+
+    showLoading(true);
+    const form = new FormData();
+    form.append('user_text', text);
+
+    try {
+      const resp = await fetch('/generate', { method: 'POST', body: form });
+      const data = await resp.json();
+      if (data.error) { alert(data.error); showLoading(false); return; }
+
+      // show summary (HTML)
+      summaryArea.innerHTML = data.summary_html;
+      summaryCard.classList.remove('hidden');
+
+      // show initial questions (theory)
+      questionsArea.textContent = data.questions_text;
+      questionsCard.classList.remove('hidden');
+
+      // set counters and state
+      currentQType = 'theory';
+      currentCount = data.count || 5;
+      qCountLabel.textContent = currentCount;
+      lastUserText = data.user_text || text;
+
+      // mark selected button (theory)
+      theoryBtn.classList.add('active');
+      mcqBtn.classList.remove('active');
+
+    } catch (err) {
+      alert('Error generating: ' + err);
+    } finally {
+      showLoading(false);
+    }
+  });
+
+  // MCQ / Theory buttons — request fresh questions of that type (5)
+  mcqBtn.addEventListener('click', async function() {
+    await fetchQuestions('mcq', 5, true);
+  });
+  theoryBtn.addEventListener('click', async function() {
+    await fetchQuestions('theory', 5, true);
+  });
+
+  moreBtn.addEventListener('click', async function() {
+    await fetchQuestions(currentQType, currentCount + 5, false);
+  });
+
+  async function fetchQuestions(qtype, newCount=5, resetCount=false) {
+    if (!lastUserText && !userText.value.trim()) {
+      return alert('Please enter text and generate summary first.');
+    }
+    const text = lastUserText || userText.value.trim();
+    showLoading(true);
+
+    const form = new FormData();
+    form.append('user_text', text);
+    form.append('qtype', qtype);
+    form.append('current_count', String(resetCount ? 0 : currentCount));
+
+    try {
+      const resp = await fetch('/more_questions', { method: 'POST', body: form });
+      const data = await resp.json();
+      if (data.error) { alert(data.error); showLoading(false); return; }
+
+      // update UI
+      questionsArea.textContent = data.questions_text;
+      questionsCard.classList.remove('hidden');
+      summaryCard.classList.remove('hidden');
+
+      currentQType = qtype;
+      currentCount = data.new_count;
+      qCountLabel.textContent = currentCount;
+
+      // set active button styles
+      if (qtype === 'mcq') {
+        mcqBtn.classList.add('active');
+        theoryBtn.classList.remove('active');
+      } else {
+        theoryBtn.classList.add('active');
+        mcqBtn.classList.remove('active');
+      }
+
+    } catch (err) {
+      alert('Error loading questions: ' + err);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  // Save Response (send summary_html and questions_text to backend)
+  saveBtn.addEventListener('click', async function() {
+    const titleVal = saveTitle.value.trim();
+    const summary_html = summaryArea.innerHTML;
+    const questions_text = questionsArea.textContent;
+
+    if (!summary_html || !questions_text) {
+      return alert('Nothing to save. Generate a summary and questions first.');
+    }
+
+    showLoading(true);
+    const form = new FormData();
+    form.append('title', titleVal);
+    form.append('summary_html', summary_html);
+    form.append('questions_text', questions_text);
+
+    try {
+      const resp = await fetch('/save', { method: 'POST', body: form });
+      const data = await resp.json();
+      if (data.error) { alert('Save error: ' + data.error); showLoading(false); return; }
+
+      alert('Saved successfully! You can view it in History.');
+      saveTitle.value = '';
+    } catch (err) {
+      alert('Error saving: ' + err);
+    } finally {
+      showLoading(false);
+    }
+  });
+
+  // Reset action: clear everything on page
+  resetBtn.addEventListener('click', function() {
+    userText.value = '';
+    summaryArea.innerHTML = '';
+    questionsArea.textContent = '';
+    summaryCard.classList.add('hidden');
+    questionsCard.classList.add('hidden');
+    currentQType = 'theory';
+    currentCount = 0;
+    qCountLabel.textContent = '0';
+    lastUserText = '';
+    mcqBtn.classList.remove('active');
+    theoryBtn.classList.remove('active');
+  });
+</script>
+
+</body>
+</html>

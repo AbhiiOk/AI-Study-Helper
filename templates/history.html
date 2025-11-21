@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Saved History - AI Study Helper</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <h1>📚 Saved Responses</h1>
+    <a href="{{ url_for('index') }}" class="btn text" style="margin-bottom:12px; display:inline-block;">← Back</a>
+
+    {% if rows %}
+      {% for r in rows %}
+        <div class="card" style="margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+            <div style="flex:1;">
+              <h3 style="margin:0;">{{ r[1] or "Untitled" }}</h3>
+              <small style="color:#6b7280;">Saved on: {{ r[4] }}</small>
+              <div style="margin-top:8px;" class="summary-area">
+                {{ r[2] | safe }}
+              </div>
+
+              <h4 style="margin-top:12px;">Questions</h4>
+              <pre class="questions-area">{{ r[3] }}</pre>
+            </div>
+            <div style="width:120px; text-align:right;">
+              <form method="post" action="{{ url_for('delete', item_id=r[0]) }}">
+                <button class="btn text" type="submit" style="margin-bottom:8px;">Delete</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="card">
+        <p>No saved responses yet. Generate a summary and save it.</p>
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>
